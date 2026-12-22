@@ -130,8 +130,9 @@ function fit(){
  }
 }
 const remote=location.hostname.endsWith('.github.io');
-const link=location.hash.match(/^#([a-z0-9-]{1,90})\.([a-f0-9]{12})$/);
-const baseURL=remote&&link?'https://'+link[1]+'.trycloudflare.com/'+link[2]+'/':location.origin+location.pathname;
+const alternate=location.hash.match(/^#r:([a-z0-9-]{2,63})\.([a-f0-9]{12})$/);
+const link=alternate||location.hash.match(/^#([a-z0-9-]{1,90})\.([a-f0-9]{12})$/);
+const baseURL=remote&&link?'https://'+link[1]+(alternate?'.lhr.life/':'.trycloudflare.com/')+link[2]+'/':location.origin+location.pathname;
 let draft=0,current=null,pendingClaim=false;
 function status(msg,lost=false){$('net').textContent=msg;$('net').classList.toggle('lost',lost)}
 function preview(n){
