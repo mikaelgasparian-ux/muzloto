@@ -21,18 +21,19 @@ function change(d,p,host){
   if(p.op!==d.op){
    if(p.version!==d.version)conflict=true;
    else{
-    if(a==='sync'){
-     if(!Array.isArray(p.songs)||p.songs.length>200||!p.songs.every(n=>valid(n))||(p.now!==null&&!valid(p.now)))return {error:400};
-     if(p.catalog&&typeof p.catalog==='object'&&!Array.isArray(p.catalog)){
-      const entries=Object.entries(p.catalog).filter(([id,t])=>valid(Number(id)&&Number(id))&&t&&typeof t==='object').slice(0,200);
+    if(a==='new'&&!p.catalog){d.catalog={};d.theme='newyear'}
+     if((a==="new"||a==="sync")&&p.catalog&&typeof p.catalog==='object'&&!Array.isArray(p.catalog)){
+      const entries=Object.entries(p.catalog).filter(([id,t])=>valid(Number(id))&&t&&typeof t==='object').slice(0,200);
       d.catalog=Object.fromEntries(entries.map(([id,t])=>[String(Number(id)),{title:String(t.title||'').slice(0,200),artist:String(t.artist||'').slice(0,200),startAt:Number.isFinite(Number(t.startAt))?Math.max(0,Number(t.startAt)):0,endAt:Number.isFinite(Number(t.endAt))?Math.max(0,Number(t.endAt)):0}]));
      }
      if(typeof p.theme==='string'&&/^[a-z-]{1,32}$/.test(p.theme))d.theme=p.theme;
+    if(a==='sync'){
+     if(!Array.isArray(p.songs)||p.songs.length>200||!p.songs.every(n=>valid(n))||(p.now!==null&&!valid(p.now)))return {error:400};
      d.songs=[...new Set([...d.songs,...p.songs])].sort((a,b)=>a-b);
      d.now=p.now;d.paused=p.now!==null&&p.paused===true
     }else{
      d.songs=[];d.now=null;d.paused=false;d.epoch++;
-     if(a==='new'){d.owners={};d.generation++}
+     if(a==='new'){d.deck=2;d.owners={};d.generation++}
     }
     d.version++;d.op=p.op;modified=true
    }
@@ -42,7 +43,7 @@ function change(d,p,host){
  return {d,modified,conflict}
 }
 function snapshot(d,p,host=false,conflict=false){
- const v={rev:d.rev,epoch:d.epoch,generation:d.generation,now:d.now,paused:d.paused,songs:d.songs,taken:Object.values(d.owners),mine:host?null:(d.owners[p.id]||null),catalog:d.catalog||{},theme:d.theme||'newyear'};
+ const v={deck:d.deck||0,rev:d.rev,epoch:d.epoch,generation:d.generation,now:d.now,paused:d.paused,songs:d.songs,taken:Object.values(d.owners),mine:host?null:(d.owners[p.id]||null),catalog:d.catalog||{},theme:d.theme||'newyear'};
  if(host)Object.assign(v,{version:d.version,conflict});
  return v
 }
@@ -101,7 +102,7 @@ function createApp(store,hostHash){
   if(req.method==='OPTIONS'&&route==='/api')return reply(204,Buffer.alloc(0));
   if(req.method==='GET'){
    if(route==='/'||route==='/index.html')return reply(200,ticket,'text/html; charset=utf-8');
-   if(route==='/health')return reply(200,{ok:true,version:'onreza-1'});
+   if(route==='/health')return reply(200,{ok:true,version:'onreza-2'});
    return reply(404,{error:'not found'})
   }
   if(req.method!=='POST'||route!=='/api')return reply(404,{error:'not found'});
@@ -109,7 +110,7 @@ function createApp(store,hostHash){
   try{
    if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return reply(415,{error:'json required'});
    const chunks=[];let len=0;
-   for await(const chunk of req){len+=chunk.length;if(len>65536)return reply(413,{error:'too large'});chunks.push(chunk)}
+   for await(const chunk of req){len+=chunk.length;if(len>524288)return reply(413,{error:'too large'});chunks.push(chunk)}
    p=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    if(!p||typeof p!=='object'||Array.isArray(p))return reply(400,{error:'invalid payload'})
   }catch{return reply(400,{error:'invalid json'})}
