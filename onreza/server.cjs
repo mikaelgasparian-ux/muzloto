@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ticket=fs.readFileSync(path.join(__dirname,'ticket.html'));
-const valid=(n,max=200)=>Number.isInteger(n)&&n>=1&&n<=max;
+const valid=(n,max=Number.MAX_SAFE_INTEGER)=>Number.isInteger(n)&&n>=1&&n<=max;
 const hex=(s,n)=>typeof s==='string'&&s.length===n&&/^[a-f0-9]+$/.test(s);
 const initial=()=>({version:1,rev:1,epoch:1,generation:1,now:null,paused:false,songs:[],owners:{},op:null,catalog:{},theme:'newyear'});
 function change(d,p,host){
@@ -23,17 +23,17 @@ function change(d,p,host){
    else{
     if(a==='new'&&!p.catalog){d.catalog={};d.theme='newyear'}
      if((a==="new"||a==="sync")&&p.catalog&&typeof p.catalog==='object'&&!Array.isArray(p.catalog)){
-      const entries=Object.entries(p.catalog).filter(([id,t])=>valid(Number(id))&&t&&typeof t==='object').slice(0,200);
+      const entries=Object.entries(p.catalog).filter(([id,t])=>valid(Number(id))&&t&&typeof t==='object');
       d.catalog=Object.fromEntries(entries.map(([id,t])=>[String(Number(id)),{title:String(t.title||'').slice(0,200),artist:String(t.artist||'').slice(0,200),startAt:Number.isFinite(Number(t.startAt))?Math.max(0,Number(t.startAt)):0,endAt:Number.isFinite(Number(t.endAt))?Math.max(0,Number(t.endAt)):0}]));
      }
      if(typeof p.theme==='string'&&/^[a-z-]{1,32}$/.test(p.theme))d.theme=p.theme;
     if(a==='sync'){
-     if(!Array.isArray(p.songs)||p.songs.length>200||!p.songs.every(n=>valid(n))||(p.now!==null&&!valid(p.now)))return {error:400};
+     if(!Array.isArray(p.songs)||!p.songs.every(n=>valid(n))||(p.now!==null&&!valid(p.now)))return {error:400};
      d.songs=[...new Set([...d.songs,...p.songs])].sort((a,b)=>a-b);
      d.now=p.now;d.paused=p.now!==null&&p.paused===true
     }else{
      d.songs=[];d.now=null;d.paused=false;d.epoch++;
-     if(a==='new'){d.deck=2;d.owners={};d.generation++}
+     if(a==='new'){d.deck=p.deck===3?3:2;d.owners={};d.generation++}
     }
     d.version++;d.op=p.op;modified=true
    }
@@ -110,7 +110,7 @@ function createApp(store,hostHash){
   try{
    if(!/^application\/json(?:;|$)/i.test(req.headers['content-type']||''))return reply(415,{error:'json required'});
    const chunks=[];let len=0;
-   for await(const chunk of req){len+=chunk.length;if(len>524288)return reply(413,{error:'too large'});chunks.push(chunk)}
+   for await(const chunk of req){len+=chunk.length;if(len>8388608)return reply(413,{error:'too large'});chunks.push(chunk)}
    p=JSON.parse(Buffer.concat(chunks).toString('utf8'));
    if(!p||typeof p!=='object'||Array.isArray(p))return reply(400,{error:'invalid payload'})
   }catch{return reply(400,{error:'invalid json'})}
