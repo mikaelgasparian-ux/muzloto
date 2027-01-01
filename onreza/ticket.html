@@ -175,13 +175,41 @@ for(let n=1;n<=120;n++){
 }
 const defaultDeck=cards.slice(),defaultNames={...titles},defaultArtists={...artists};
 let lastDeck='';
+function makeCards(count){
+ if(count<12)throw Error('Для билетов нужно минимум 12 песен');
+ let seed=(count*1187+419921)>>>0;
+ const rand=n=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return Math.floor(n*seed/4294967296)};
+ const key=a=>a.slice().sort((x,y)=>x-y).join(',');
+ const deck=[],seen=new Set(),cols=new Set(),pool=Array.from({length:count},(_,i)=>i+1);
+ function shuffle(a){for(let i=a.length-1;i>0;i--){let j=rand(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
+ let bag=[];
+ for(let i=0;i<120;i++){
+  if(bag.length<12){let left=new Set(bag);bag.push(...shuffle(pool.slice()).sort((a,b)=>Number(left.has(a))-Number(left.has(b))))}
+  let best,cost=Infinity,lines;
+  for(let k=0;k<50;k++){
+   let c=shuffle(bag.slice(0,12));
+   const l=[0,1,2].map(j=>key([c[j],c[j+3],c[j+6],c[j+9]]));
+   const score=l.filter(x=>cols.has(x)).length;
+   if(score<cost){best=c;cost=score;lines=l}
+   if(!cost)break
+  }
+  if(count>=15&&seen.has(key(best))){
+   do{best=shuffle(pool.slice()).slice(0,12)}while(seen.has(key(best)));
+   lines=[0,1,2].map(j=>key([best[j],best[j+3],best[j+6],best[j+9]]))
+  }
+  bag.splice(0,12);lines.forEach(s=>cols.add(s));seen.add(key(best));deck.push(best)
+ }
+ return deck
+}
+
 function applyCatalog(catalog,generation,deck){
- const ids=Object.keys(catalog||{}).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&n<=200).sort((a,b)=>a-b);
+ const ids=Object.keys(catalog||{}).map(Number).filter(n=>Number.isInteger(n)&&n>=1&&Number.isSafeInteger(n)).sort((a,b)=>a-b);
  const key=generation+'/'+JSON.stringify(catalog);
  if(key===lastDeck)return;
  lastDeck=key;
  Object.assign(titles,defaultNames);Object.assign(artists,defaultArtists);
  for(const id of ids){titles[id]=String(catalog[id].title||('Трек '+id));artists[id]=String(catalog[id].artist||'')}
+ if(deck===3&&ids.length>=16){cards.splice(0,120,...makeCards(ids.length));return}
  if(ids.length<12||ids.length===40&&ids[39]===40){cards.splice(0,120,...defaultDeck);return}
  if(!deck&&ids.length>40){
   for(let i=0;i<120;i++){let s=(generation*1009+i*9176)>>>0,c=[];while(c.length<12){s=(s*1664525+1013904223)>>>0;let n=ids[s%ids.length];if(!c.includes(n))c.push(n)}cards[i]=c}
